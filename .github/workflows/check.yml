@@ -1,0 +1,17 @@
+name: Free regression checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate fixture consistency
+        run: python3 tools/validate_data.py
+      - name: Contracts and controlled failures, no real API keys
+        run: bash scripts/hw.sh test

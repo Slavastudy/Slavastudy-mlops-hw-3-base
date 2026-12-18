@@ -1,0 +1,3 @@
+name: baseline
+retrieval:
+  context_k: 3

@@ -1,0 +1,82 @@
+x-test-env: &env
+  DATABASE_URL: postgresql://nimbus@postgres:5432/nimbus
+  DOMAIN_URL: http://domain:8081
+  APP_URL: http://app:8080
+  LLM_BASE_URL: http://fake:8090/v1
+  LLM_API_KEY: mock-not-a-real-key
+  EMBED_API_KEY: mock-not-a-real-key
+  LLM_MODEL: mock-contract-model
+  EMBED_DOC_MODEL: mock-embedding
+  EMBED_QUERY_MODEL: mock-embedding
+  EMBED_DIM: "256"
+  ENABLE_TEST_HOOKS: "true"
+  PROVIDER_TIMEOUT_SECONDS: "1"
+  TOKEN_ALICE: test-only-alice-0000000000000000
+  TOKEN_ANTON: test-only-anton-0000000000000000
+  TOKEN_OLGA: test-only-olga-00000000000000000
+  TOKEN_BORIS: test-only-boris-0000000000000000
+  EVAL_ADMIN_TOKEN: test-only-admin-0000000000000000
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+  JAEGER_URL: http://jaeger:16686
+  LLM_INPUT_PRICE: "0"
+  LLM_OUTPUT_PRICE: "0"
+  EMBED_PRICE: "0"
+  PRICE_CURRENCY: TEST
+  PRICE_DATE: test-fixture
+  PRICE_SOURCE: deterministic simulator, no paid calls
+x-test: &test
+  image: nimbus-hw3-test:0.1.0
+  build:
+    context: .
+    args:
+      INSTALL_DEV: "true"
+  environment: *env
+  init: true
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.0-pg17
+    environment:
+      POSTGRES_DB: nimbus
+      POSTGRES_USER: nimbus
+      POSTGRES_HOST_AUTH_METHOD: trust
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U nimbus -d nimbus"]
+      interval: 2s
+      retries: 20
+  migrate:
+    <<: *test
+    command: [python, -m, nimbus.cli, migrate]
+    depends_on:
+      postgres: {condition: service_healthy}
+  fake:
+    <<: *test
+    command: [uvicorn, nimbus.fake:app, --host, 0.0.0.0, --port, "8090", --no-access-log]
+  domain:
+    <<: *test
+    command: [uvicorn, nimbus.domain:app, --host, 0.0.0.0, --port, "8081", --no-access-log]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+  app:
+    <<: *test
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      domain: {condition: service_started}
+      fake: {condition: service_started}
+    restart: unless-stopped
+  tests:
+    <<: *test
+    entrypoint: [python, -m, nimbus.cli]
+    command: [contracts]
+    user: "${HOST_UID:-10001}:${HOST_GID:-10001}"
+    volumes: [./reports:/app/reports]
+    depends_on:
+      app: {condition: service_started}
+  jaeger:
+    image: cr.jaegertracing.io/jaegertracing/jaeger:2.23.0
+    command: [--config, /etc/jaeger/config.yaml]
+    user: "0:0"
+    volumes:
+      - ./infra/jaeger.yaml:/etc/jaeger/config.yaml:ro
+      - jaeger-test:/badger
+volumes:
+  jaeger-test:

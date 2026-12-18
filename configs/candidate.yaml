@@ -1,0 +1,3 @@
+name: candidate
+retrieval:
+  context_k: 6

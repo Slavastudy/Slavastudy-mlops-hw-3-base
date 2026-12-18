@@ -1,0 +1,19 @@
+.git
+.env
+.env.*
+!.env.example
+.venv
+.tools
+.cache
+.runtime
+__pycache__
+.pytest_cache
+.ruff_cache
+reports/runs
+reports/publish
+*.pem
+*.key
+
+# Local documentation and runtime reports are not build inputs
+docs/
+reports/

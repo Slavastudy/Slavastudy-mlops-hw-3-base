@@ -1,0 +1,78 @@
+x-runtime: &runtime
+  image: nimbus-hw3:0.1.0
+  build: .
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql://nimbus:${POSTGRES_PASSWORD:?Fill .env first}@postgres:5432/nimbus
+    DOMAIN_URL: http://domain:8081
+    APP_URL: http://app:8080
+    JAEGER_URL: http://jaeger:16686
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    ENABLE_TEST_HOOKS: ${ENABLE_TEST_HOOKS:-false}
+    AGENT_CONFIG: ${AGENT_CONFIG:-baseline}
+    CODE_REVISION: ${CODE_REVISION:-working-tree}
+  init: true
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.0-pg17
+    environment:
+      POSTGRES_DB: nimbus
+      POSTGRES_USER: nimbus
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Fill .env first}
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U nimbus -d nimbus"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    mem_limit: 768m
+  migrate:
+    <<: *runtime
+    command: [python, -m, nimbus.cli, migrate]
+    depends_on:
+      postgres: {condition: service_healthy}
+  domain:
+    <<: *runtime
+    command: [uvicorn, nimbus.domain:app, --host, 0.0.0.0, --port, "8081", --no-access-log]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    restart: unless-stopped
+    mem_limit: 256m
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8081/health',timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  app:
+    <<: *runtime
+    ports: ["127.0.0.1:${APP_PORT:-8080}:8080"]
+    depends_on:
+      domain: {condition: service_healthy}
+      jaeger: {condition: service_started}
+    restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8080/health',timeout=12)"]
+      interval: 15s
+      timeout: 14s
+      retries: 10
+  jaeger:
+    image: cr.jaegertracing.io/jaegertracing/jaeger:2.23.0
+    command: [--config, /etc/jaeger/config.yaml]
+    user: "0:0"
+    volumes:
+      - ./infra/jaeger.yaml:/etc/jaeger/config.yaml:ro
+      - jaeger-data:/badger
+    ports: ["127.0.0.1:${JAEGER_PORT:-16686}:16686"]
+    mem_limit: 512m
+    restart: unless-stopped
+  runner:
+    <<: *runtime
+    profiles: [tools]
+    entrypoint: [python, -m, nimbus.cli]
+    user: "${HOST_UID:-10001}:${HOST_GID:-10001}"
+    volumes: [./reports:/app/reports]
+    mem_limit: 512m
+volumes:
+  postgres-data:
+  jaeger-data:

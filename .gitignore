@@ -1,0 +1,35 @@
+# Local credentials and private material
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*
+secrets*
+# Python and local tooling
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+.tools/
+.cache/
+# Runtime and private/raw observations; publish reviewed copies explicitly
+.runtime/
+/docs/
+/reports/*
+!/reports/REPORT.md
+!/reports/REPORT_TEMPLATE.md
+!/reports/public/
+*.log
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
